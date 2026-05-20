@@ -1,0 +1,47 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(open /Users/quangtrungnguyen/Documents/Projects/testFirstApp/index.html)",
+      "Bash(npm --version)",
+      "Bash(npx create-expo-app@latest . --template blank-typescript)",
+      "Read(//Users/quangtrungnguyen/Documents/Projects/**)",
+      "Bash(npx create-expo-app@latest _expo_tmp --template blank-typescript)",
+      "Bash(rsync -a --exclude='.git' /Users/quangtrungnguyen/Documents/Projects/_expo_tmp/ /Users/quangtrungnguyen/Documents/Projects/testFirstApp/)",
+      "Bash(rm -rf /Users/quangtrungnguyen/Documents/Projects/_expo_tmp)",
+      "Bash(npm start *)",
+      "Bash(osascript -e 'tell application \"Terminal\" *)",
+      "Bash(pkill -f \"expo start\")",
+      "Bash(pkill -f \"metro\")",
+      "Bash(osascript)",
+      "Bash(cat)",
+      "Bash(chmod +x /tmp/run_expo.sh)",
+      "Bash(chmod +x /tmp/launch_expo.command)",
+      "Bash(open /tmp/launch_expo.command)",
+      "Bash(npx expo *)",
+      "Bash(npm install *)",
+      "Bash(npx tsc *)",
+      "Bash(kill 2243)",
+      "Bash(npm uninstall *)",
+      "Bash(rm -rf /Users/quangtrungnguyen/Documents/Projects/testFirstApp/.expo /tmp/metro-* /tmp/haste-* 2>/dev/null; echo \"cache cleared\")",
+      "Bash(npx react-native *)",
+      "Read(//Users/quangtrungnguyen/Library/Caches/**)",
+      "Bash(gh auth *)",
+      "Bash(brew --version)",
+      "Bash(brew install *)",
+      "Bash(git init *)",
+      "Bash(git config *)",
+      "Bash(/opt/homebrew/bin/gh auth *)",
+      "Bash(cat ~/.config/gh/hosts.yml 2>/dev/null || echo \"NOT FOUND\")",
+      "Read(//Users/quangtrungnguyen/.config/gh/**)",
+      "Bash(security find-generic-password *)",
+      "Bash(curl -s -H 'Authorization: token __TRACKED_VAR__' https://api.github.com/user)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('login','ERROR'\\), d.get\\('name',''\\)\\)\")",
+      "Bash(security dump-keychain *)",
+      "Bash(security find-internet-password *)",
+      "Bash(git add *)"
+    ],
+    "additionalDirectories": [
+      "/tmp"
+    ]
+  }
+}
