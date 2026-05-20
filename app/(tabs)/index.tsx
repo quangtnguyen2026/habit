@@ -159,7 +159,7 @@ function CelebrationOverlay({ visible }: { visible: boolean }) {
 // ─── Home Screen ────────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
-  const { state, dispatch, getTodayCount, isHabitDone } = useStore();
+  const { state, dispatch, getTodayCount, isHabitDone, syncStatus } = useStore();
   const { playChime, playCelebrate } = useSound();
   const insets = useSafeAreaInsets();
   const [celebrating, setCelebrating] = useState(false);
@@ -251,7 +251,10 @@ export default function HomeScreen() {
             <Text style={styles.progressLabel}>
               {doneCount}/{total} habits done
             </Text>
-            <Text style={styles.progressPct}>{Math.round(progress * 100)}%</Text>
+            <Text style={styles.progressPct}>
+              {syncStatus === 'syncing' ? '☁' : syncStatus === 'error' ? '⚠' : ''}{' '}
+              {Math.round(progress * 100)}%
+            </Text>
           </View>
           <View style={styles.progressTrack}>
             <Animated.View style={[styles.progressFill, { width: progressWidth }]} />

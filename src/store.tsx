@@ -1,9 +1,12 @@
+import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useCallback, useContext, useEffect, useReducer } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef, useState } from 'react';
 import { AppData, Challenge, Habit } from './types';
 import { addDays, today } from './utils/date';
+import { generateUUID, pullAll, pushAll } from './lib/sync';
 
 const STORAGE_KEY = 'habit_app_v1';
+const DEVICE_ID_KEY = 'habit_device_id';
 
 const defaultState: AppData = {
   habits: [],
@@ -16,6 +19,7 @@ const defaultState: AppData = {
 
 type Action =
   | { type: 'LOAD'; payload: AppData }
+  | { type: 'MERGE_REMOTE'; payload: Partial<AppData> }
   | { type: 'COMPLETE_ONBOARDING'; userName: string; notificationTime: string }
   | { type: 'ADD_HABIT'; habit: Habit }
   | { type: 'UPDATE_HABIT'; habit: Habit }
@@ -33,7 +37,6 @@ function computeStreak(logs: { date: string; count: number }[], volumeTarget: nu
   const t = today();
   let checkDate = t;
 
-  // If today isn't complete yet, start counting from yesterday
   if ((logMap.get(t) ?? 0) < volumeTarget) {
     const d = new Date(t + 'T00:00:00');
     d.setDate(d.getDate() - 1);
@@ -74,12 +77,8 @@ function checkChallenges(
       if (log && log.count >= habit.volumeTarget) completedDays++;
     }
 
-    if (completedDays === challenge.durationDays) {
-      return { ...challenge, status: 'completed' as const };
-    }
-    if (endDate < t) {
-      return { ...challenge, status: 'failed' as const };
-    }
+    if (completedDays === challenge.durationDays) return { ...challenge, status: 'completed' as const };
+    if (endDate < t) return { ...challenge, status: 'failed' as const };
     return challenge;
   });
 }
@@ -88,6 +87,19 @@ function reducer(state: AppData, action: Action): AppData {
   switch (action.type) {
     case 'LOAD':
       return { ...action.payload, loaded: true };
+
+    case 'MERGE_REMOTE': {
+      // Only merge if local has no habits yet (e.g. fresh install, data lives in Supabase)
+      if (state.habits.length > 0) return state;
+      return {
+        ...state,
+        habits: action.payload.habits ?? state.habits,
+        challenges: action.payload.challenges ?? state.challenges,
+        userName: action.payload.userName || state.userName,
+        notificationTime: action.payload.notificationTime || state.notificationTime,
+        onboardingDone: action.payload.onboardingDone ?? state.onboardingDone,
+      };
+    }
 
     case 'COMPLETE_ONBOARDING':
       return {
@@ -157,31 +169,77 @@ interface StoreCtx {
   dispatch: React.Dispatch<Action>;
   getTodayCount: (habitId: string) => number;
   isHabitDone: (habitId: string) => boolean;
+  deviceId: string | null;
+  syncStatus: 'idle' | 'syncing' | 'error';
 }
 
 const Context = createContext<StoreCtx | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, defaultState);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'error'>('idle');
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFirstLoad = useRef(true);
 
+  // Init: load local data + get/generate device ID + pull from Supabase
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then(raw => {
-        try {
-          const parsed = raw ? JSON.parse(raw) : null;
-          dispatch({ type: 'LOAD', payload: parsed ?? defaultState });
-        } catch {
-          dispatch({ type: 'LOAD', payload: defaultState });
-        }
-      })
-      .catch(() => dispatch({ type: 'LOAD', payload: defaultState }));
+    const init = async () => {
+      // Get or create a stable device ID
+      let id = await AsyncStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        id = generateUUID();
+        await AsyncStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      setDeviceId(id);
+
+      // Load local data first so the app is usable immediately
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      try {
+        const parsed = raw ? JSON.parse(raw) : null;
+        dispatch({ type: 'LOAD', payload: parsed ?? defaultState });
+      } catch {
+        dispatch({ type: 'LOAD', payload: defaultState });
+      }
+
+      // Pull from Supabase in background (restores data after reinstall)
+      const remote = await pullAll(id).catch(() => null);
+      if (remote) dispatch({ type: 'MERGE_REMOTE', payload: remote });
+    };
+
+    init().catch(() => dispatch({ type: 'LOAD', payload: defaultState }));
   }, []);
 
+  // Persist to AsyncStorage on every state change
   useEffect(() => {
     if (state.loaded) {
       AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
   }, [state]);
+
+  // Debounced sync to Supabase (2s after last change, skips the initial load)
+  useEffect(() => {
+    if (!state.loaded || !deviceId) return;
+    if (isFirstLoad.current) {
+      isFirstLoad.current = false;
+      return;
+    }
+
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(async () => {
+      setSyncStatus('syncing');
+      try {
+        await pushAll(state, deviceId);
+        setSyncStatus('idle');
+      } catch {
+        setSyncStatus('error');
+      }
+    }, 2000);
+
+    return () => {
+      if (syncTimer.current) clearTimeout(syncTimer.current);
+    };
+  }, [state, deviceId]);
 
   const getTodayCount = useCallback(
     (habitId: string) => {
@@ -202,7 +260,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <Context.Provider value={{ state, dispatch, getTodayCount, isHabitDone }}>
+    <Context.Provider value={{ state, dispatch, getTodayCount, isHabitDone, deviceId, syncStatus }}>
       {children}
     </Context.Provider>
   );
